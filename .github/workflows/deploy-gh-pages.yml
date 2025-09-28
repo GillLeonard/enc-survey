@@ -1,0 +1,77 @@
+name: Deploy GitHub Pages
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    env:
+      # Auto-derive basePath by repo name: if <user>.github.io then empty, otherwise /<repo>
+      GITHUB_REPOSITORY: ${{ github.repository }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+          cache-dependency-path: |
+            frontend/package-lock.json
+            fhevm-hardhat-template/package-lock.json
+
+      - name: Install dependencies (frontend)
+        run: npm ci
+
+      - name: Install dependencies (contracts)
+        working-directory: fhevm-hardhat-template
+        run: npm ci
+
+      - name: Derive basePath and public env
+        id: derive
+        shell: bash
+        run: |
+          REPO_NAME="${GITHUB_REPOSITORY##*/}"
+          OWNER_NAME="${GITHUB_REPOSITORY%%/*}"
+          # If repo name equals <owner>.github.io then basePath should be empty
+          if [ "$REPO_NAME" = "$OWNER_NAME.github.io" ]; then
+            BASE_PATH=""
+          else
+            BASE_PATH="/$REPO_NAME"
+          fi
+          echo "Derived BASE_PATH='$BASE_PATH'"
+          echo "NEXT_PUBLIC_BASE_PATH=$BASE_PATH" >> $GITHUB_ENV
+          echo "BASE_PATH=$BASE_PATH" >> $GITHUB_OUTPUT
+
+      - name: Build static site
+        env:
+          NEXT_PUBLIC_BASE_PATH: ${{ env.NEXT_PUBLIC_BASE_PATH }}
+        run: |
+          npm run build:static
+
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: frontend/out
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
+

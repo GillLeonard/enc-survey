@@ -46,9 +46,9 @@ declare module "hardhat/types/runtime" {
       signerOrOptions?: ethers.Signer | FactoryOptions
     ): Promise<Contracts.IInputVerifier__factory>;
     getContractFactory(
-      name: "Questionnaire",
+      name: "Survey",
       signerOrOptions?: ethers.Signer | FactoryOptions
-    ): Promise<Contracts.Questionnaire__factory>;
+    ): Promise<Contracts.Survey__factory>;
 
     getContractAt(
       name: "EthereumConfig",
@@ -91,10 +91,10 @@ declare module "hardhat/types/runtime" {
       signer?: ethers.Signer
     ): Promise<Contracts.IInputVerifier>;
     getContractAt(
-      name: "Questionnaire",
+      name: "Survey",
       address: string | ethers.Addressable,
       signer?: ethers.Signer
-    ): Promise<Contracts.Questionnaire>;
+    ): Promise<Contracts.Survey>;
 
     deployContract(
       name: "EthereumConfig",
@@ -129,9 +129,9 @@ declare module "hardhat/types/runtime" {
       signerOrOptions?: ethers.Signer | DeployContractOptions
     ): Promise<Contracts.IInputVerifier>;
     deployContract(
-      name: "Questionnaire",
+      name: "Survey",
       signerOrOptions?: ethers.Signer | DeployContractOptions
-    ): Promise<Contracts.Questionnaire>;
+    ): Promise<Contracts.Survey>;
 
     deployContract(
       name: "EthereumConfig",
@@ -174,10 +174,10 @@ declare module "hardhat/types/runtime" {
       signerOrOptions?: ethers.Signer | DeployContractOptions
     ): Promise<Contracts.IInputVerifier>;
     deployContract(
-      name: "Questionnaire",
+      name: "Survey",
       args: any[],
       signerOrOptions?: ethers.Signer | DeployContractOptions
-    ): Promise<Contracts.Questionnaire>;
+    ): Promise<Contracts.Survey>;
 
     // default types
     getContractFactory(

@@ -35,7 +35,7 @@ export interface QuestionnaireInterface extends Interface {
       | "protocolId"
       | "removeAuthorizedViewer"
       | "submit"
-      | "textAnswerHash"
+      | "textAnswerHashesByUser"
       | "totalForms"
   ): FunctionFragment;
 
@@ -90,7 +90,7 @@ export interface QuestionnaireInterface extends Interface {
     ]
   ): string;
   encodeFunctionData(
-    functionFragment: "textAnswerHash",
+    functionFragment: "textAnswerHashesByUser",
     values: [BigNumberish, BigNumberish, AddressLike]
   ): string;
   encodeFunctionData(
@@ -126,18 +126,21 @@ export interface QuestionnaireInterface extends Interface {
   ): Result;
   decodeFunctionResult(functionFragment: "submit", data: BytesLike): Result;
   decodeFunctionResult(
-    functionFragment: "textAnswerHash",
+    functionFragment: "textAnswerHashesByUser",
     data: BytesLike
   ): Result;
   decodeFunctionResult(functionFragment: "totalForms", data: BytesLike): Result;
 }
 
 export namespace AuthorizedViewerAddedEvent {
-  export type InputTuple = [formId: BigNumberish, viewer: AddressLike];
-  export type OutputTuple = [formId: bigint, viewer: string];
+  export type InputTuple = [
+    formIdValue: BigNumberish,
+    viewerAddress: AddressLike
+  ];
+  export type OutputTuple = [formIdValue: bigint, viewerAddress: string];
   export interface OutputObject {
-    formId: bigint;
-    viewer: string;
+    formIdValue: bigint;
+    viewerAddress: string;
   }
   export type Event = TypedContractEvent<InputTuple, OutputTuple, OutputObject>;
   export type Filter = TypedDeferredTopicFilter<Event>;
@@ -146,11 +149,14 @@ export namespace AuthorizedViewerAddedEvent {
 }
 
 export namespace AuthorizedViewerRemovedEvent {
-  export type InputTuple = [formId: BigNumberish, viewer: AddressLike];
-  export type OutputTuple = [formId: bigint, viewer: string];
+  export type InputTuple = [
+    formIdValue: BigNumberish,
+    viewerAddress: AddressLike
+  ];
+  export type OutputTuple = [formIdValue: bigint, viewerAddress: string];
   export interface OutputObject {
-    formId: bigint;
-    viewer: string;
+    formIdValue: bigint;
+    viewerAddress: string;
   }
   export type Event = TypedContractEvent<InputTuple, OutputTuple, OutputObject>;
   export type Filter = TypedDeferredTopicFilter<Event>;
@@ -160,22 +166,22 @@ export namespace AuthorizedViewerRemovedEvent {
 
 export namespace FormCreatedEvent {
   export type InputTuple = [
-    formId: BigNumberish,
-    creator: AddressLike,
-    startTime: BigNumberish,
-    endTime: BigNumberish
+    formIdValue: BigNumberish,
+    formCreator: AddressLike,
+    startTimestamp: BigNumberish,
+    endTimestamp: BigNumberish
   ];
   export type OutputTuple = [
-    formId: bigint,
-    creator: string,
-    startTime: bigint,
-    endTime: bigint
+    formIdValue: bigint,
+    formCreator: string,
+    startTimestamp: bigint,
+    endTimestamp: bigint
   ];
   export interface OutputObject {
-    formId: bigint;
-    creator: string;
-    startTime: bigint;
-    endTime: bigint;
+    formIdValue: bigint;
+    formCreator: string;
+    startTimestamp: bigint;
+    endTimestamp: bigint;
   }
   export type Event = TypedContractEvent<InputTuple, OutputTuple, OutputObject>;
   export type Filter = TypedDeferredTopicFilter<Event>;
@@ -184,11 +190,14 @@ export namespace FormCreatedEvent {
 }
 
 export namespace SubmittedEvent {
-  export type InputTuple = [formId: BigNumberish, respondent: AddressLike];
-  export type OutputTuple = [formId: bigint, respondent: string];
+  export type InputTuple = [
+    formIdValue: BigNumberish,
+    respondentAddress: AddressLike
+  ];
+  export type OutputTuple = [formIdValue: bigint, respondentAddress: string];
   export interface OutputObject {
-    formId: bigint;
-    respondent: string;
+    formIdValue: bigint;
+    respondentAddress: string;
   }
   export type Event = TypedContractEvent<InputTuple, OutputTuple, OutputObject>;
   export type Filter = TypedDeferredTopicFilter<Event>;
@@ -240,17 +249,17 @@ export interface Questionnaire extends BaseContract {
   ): Promise<this>;
 
   addAuthorizedViewer: TypedContractMethod<
-    [formId: BigNumberish, viewer: AddressLike],
+    [formIdParam: BigNumberish, viewerAddress: AddressLike],
     [void],
     "nonpayable"
   >;
 
   createForm: TypedContractMethod<
     [
-      startTime: BigNumberish,
-      endTime: BigNumberish,
-      qtypes: BigNumberish[],
-      prompts: string[],
+      startTimestamp: BigNumberish,
+      endTimestamp: BigNumberish,
+      questionTypes: BigNumberish[],
+      promptTexts: string[],
       optionsPerQuestion: string[][]
     ],
     [bigint],
@@ -258,13 +267,13 @@ export interface Questionnaire extends BaseContract {
   >;
 
   getFormMeta: TypedContractMethod<
-    [formId: BigNumberish],
+    [formIdParam: BigNumberish],
     [
       [string, bigint, bigint, bigint] & {
-        creator: string;
-        startTime: bigint;
-        endTime: bigint;
-        numQuestions: bigint;
+        formCreator: string;
+        startTimestamp: bigint;
+        endTimestamp: bigint;
+        questionsCount: bigint;
       }
     ],
     "view"
@@ -272,29 +281,29 @@ export interface Questionnaire extends BaseContract {
 
   getOptionCount: TypedContractMethod<
     [
-      formId: BigNumberish,
-      questionIndex: BigNumberish,
-      optionIndex: BigNumberish
+      formIdParam: BigNumberish,
+      questionIndexParam: BigNumberish,
+      optionIndexParam: BigNumberish
     ],
     [string],
     "view"
   >;
 
   getQuestion: TypedContractMethod<
-    [formId: BigNumberish, questionIndex: BigNumberish],
+    [formIdParam: BigNumberish, questionIndexParam: BigNumberish],
     [
       [bigint, string, string[], bigint] & {
-        qtype: bigint;
-        prompt: string;
-        options: string[];
-        numOptions: bigint;
+        outQuestionType: bigint;
+        outPromptText: string;
+        outOptions: string[];
+        outNumOptions: bigint;
       }
     ],
     "view"
   >;
 
   getTextResponsesCount: TypedContractMethod<
-    [formId: BigNumberish, questionIndex: BigNumberish],
+    [formIdParam: BigNumberish, questionIndexParam: BigNumberish],
     [string],
     "view"
   >;
@@ -302,24 +311,24 @@ export interface Questionnaire extends BaseContract {
   protocolId: TypedContractMethod<[], [bigint], "view">;
 
   removeAuthorizedViewer: TypedContractMethod<
-    [formId: BigNumberish, viewer: AddressLike],
+    [formIdParam: BigNumberish, viewerAddress: AddressLike],
     [void],
     "nonpayable"
   >;
 
   submit: TypedContractMethod<
     [
-      formId: BigNumberish,
-      optionIndexesPerQuestion: BigNumberish[][],
-      encryptedOnesPerQuestion: BytesLike[][],
-      inputProofsPerQuestion: BytesLike[][],
-      textAnswerHashes: BytesLike[]
+      formIdParam: BigNumberish,
+      optionIndexMatrix: BigNumberish[][],
+      encryptedOnesByQuestion: BytesLike[][],
+      inputProofsByQuestion: BytesLike[][],
+      textAnswerHashesByQuestion: BytesLike[]
     ],
     [void],
     "nonpayable"
   >;
 
-  textAnswerHash: TypedContractMethod<
+  textAnswerHashesByUser: TypedContractMethod<
     [arg0: BigNumberish, arg1: BigNumberish, arg2: AddressLike],
     [string],
     "view"
@@ -334,7 +343,7 @@ export interface Questionnaire extends BaseContract {
   getFunction(
     nameOrSignature: "addAuthorizedViewer"
   ): TypedContractMethod<
-    [formId: BigNumberish, viewer: AddressLike],
+    [formIdParam: BigNumberish, viewerAddress: AddressLike],
     [void],
     "nonpayable"
   >;
@@ -342,10 +351,10 @@ export interface Questionnaire extends BaseContract {
     nameOrSignature: "createForm"
   ): TypedContractMethod<
     [
-      startTime: BigNumberish,
-      endTime: BigNumberish,
-      qtypes: BigNumberish[],
-      prompts: string[],
+      startTimestamp: BigNumberish,
+      endTimestamp: BigNumberish,
+      questionTypes: BigNumberish[],
+      promptTexts: string[],
       optionsPerQuestion: string[][]
     ],
     [bigint],
@@ -354,13 +363,13 @@ export interface Questionnaire extends BaseContract {
   getFunction(
     nameOrSignature: "getFormMeta"
   ): TypedContractMethod<
-    [formId: BigNumberish],
+    [formIdParam: BigNumberish],
     [
       [string, bigint, bigint, bigint] & {
-        creator: string;
-        startTime: bigint;
-        endTime: bigint;
-        numQuestions: bigint;
+        formCreator: string;
+        startTimestamp: bigint;
+        endTimestamp: bigint;
+        questionsCount: bigint;
       }
     ],
     "view"
@@ -369,9 +378,9 @@ export interface Questionnaire extends BaseContract {
     nameOrSignature: "getOptionCount"
   ): TypedContractMethod<
     [
-      formId: BigNumberish,
-      questionIndex: BigNumberish,
-      optionIndex: BigNumberish
+      formIdParam: BigNumberish,
+      questionIndexParam: BigNumberish,
+      optionIndexParam: BigNumberish
     ],
     [string],
     "view"
@@ -379,13 +388,13 @@ export interface Questionnaire extends BaseContract {
   getFunction(
     nameOrSignature: "getQuestion"
   ): TypedContractMethod<
-    [formId: BigNumberish, questionIndex: BigNumberish],
+    [formIdParam: BigNumberish, questionIndexParam: BigNumberish],
     [
       [bigint, string, string[], bigint] & {
-        qtype: bigint;
-        prompt: string;
-        options: string[];
-        numOptions: bigint;
+        outQuestionType: bigint;
+        outPromptText: string;
+        outOptions: string[];
+        outNumOptions: bigint;
       }
     ],
     "view"
@@ -393,7 +402,7 @@ export interface Questionnaire extends BaseContract {
   getFunction(
     nameOrSignature: "getTextResponsesCount"
   ): TypedContractMethod<
-    [formId: BigNumberish, questionIndex: BigNumberish],
+    [formIdParam: BigNumberish, questionIndexParam: BigNumberish],
     [string],
     "view"
   >;
@@ -403,7 +412,7 @@ export interface Questionnaire extends BaseContract {
   getFunction(
     nameOrSignature: "removeAuthorizedViewer"
   ): TypedContractMethod<
-    [formId: BigNumberish, viewer: AddressLike],
+    [formIdParam: BigNumberish, viewerAddress: AddressLike],
     [void],
     "nonpayable"
   >;
@@ -411,17 +420,17 @@ export interface Questionnaire extends BaseContract {
     nameOrSignature: "submit"
   ): TypedContractMethod<
     [
-      formId: BigNumberish,
-      optionIndexesPerQuestion: BigNumberish[][],
-      encryptedOnesPerQuestion: BytesLike[][],
-      inputProofsPerQuestion: BytesLike[][],
-      textAnswerHashes: BytesLike[]
+      formIdParam: BigNumberish,
+      optionIndexMatrix: BigNumberish[][],
+      encryptedOnesByQuestion: BytesLike[][],
+      inputProofsByQuestion: BytesLike[][],
+      textAnswerHashesByQuestion: BytesLike[]
     ],
     [void],
     "nonpayable"
   >;
   getFunction(
-    nameOrSignature: "textAnswerHash"
+    nameOrSignature: "textAnswerHashesByUser"
   ): TypedContractMethod<
     [arg0: BigNumberish, arg1: BigNumberish, arg2: AddressLike],
     [string],

@@ -6,11 +6,64 @@ import { useInMemoryStorage } from "@/hooks/useInMemoryStorage";
 import { useMetaMaskEthersSigner } from "@/hooks/metamask/useMetaMaskEthersSigner";
 import { useFhevm } from "@/fhevm/useFhevm";
 import { FhevmDecryptionSignature } from "@/fhevm/FhevmDecryptionSignature";
-import { QuestionnaireAddresses } from "@/abi/QuestionnaireAddresses";
-import { QuestionnaireABI } from "@/abi/QuestionnaireABI";
+import { SurveyAddresses } from "@/abi/SurveyAddresses";
+import { SurveyABI } from "@/abi/SurveyABI";
 
 type OptionInput = { text: string };
 type QuestionInput = { type: "Single" | "Multiple" | "Text"; prompt: string; options: OptionInput[] };
+
+// Random utilities (seeded)
+function xmur3(str: string) {
+  let h = 1779033703 ^ str.length;
+  for (let i = 0; i < str.length; i++) {
+    h = Math.imul(h ^ str.charCodeAt(i), 3432918353);
+    h = (h << 13) | (h >>> 19);
+  }
+  return function () {
+    h = Math.imul(h ^ (h >>> 16), 2246822507);
+    h = Math.imul(h ^ (h >>> 13), 3266489909);
+    return (h ^= h >>> 16) >>> 0;
+  };
+}
+
+function mulberry32(a: number) {
+  return function () {
+    let t = (a += 0x6D2B79F5);
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function seededRandom(seed: number, key: string): number {
+  const seedGen = xmur3(`${key}:${seed}`);
+  const r = mulberry32(seedGen());
+  return r();
+}
+
+function seededShuffle<T>(arr: T[], seed: number, keyPrefix: string): T[] {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) {
+    const r = seededRandom(seed, `${keyPrefix}:${i}`);
+    const j = Math.floor(r * (i + 1));
+    const tmp = a[i];
+    a[i] = a[j];
+    a[j] = tmp;
+  }
+  return a;
+}
+
+function pickCardVariant(seed: number, key: string): string {
+  const variants = ["card-variant-1", "card-variant-2", "card-variant-3"];
+  const idx = Math.floor(seededRandom(seed, `${key}:variant`) * variants.length);
+  return variants[idx];
+}
+
+function pickTilt(seed: number, key: string): string {
+  const tilts = ["", "tilt-0", "tilt-1", "tilt-2", "tilt-3"];
+  const idx = Math.floor(seededRandom(seed, `${key}:tilt`) * tilts.length);
+  return tilts[idx];
+}
 
 // Validation function
 function validateQuestionsBeforeCreate(questions: QuestionInput[]): string | null {
@@ -89,24 +142,28 @@ export function QuestionnaireUI() {
   const [message, setMessage] = useState<string>("");
   const [submittedFormsForUser, setSubmittedFormsForUser] = useState<number[]>([]);
 
+  // Randomization controls
+  const [randomizeEnabled, setRandomizeEnabled] = useState<boolean>(true);
+  const [randomSeed, setRandomSeed] = useState<number>(() => Math.floor(Math.random() * 1_000_000));
+
   // Contract instances
   const contract = useMemo(() => {
     if (!chainId || !ethersReadonlyProvider) return undefined;
-    const addressEntry = QuestionnaireAddresses[String(chainId) as keyof typeof QuestionnaireAddresses];
+    const addressEntry = SurveyAddresses[String(chainId) as keyof typeof SurveyAddresses];
     if (!addressEntry || addressEntry.address === ethers.ZeroAddress) return undefined;
-    return new ethers.Contract(addressEntry.address, QuestionnaireABI.abi, ethersReadonlyProvider);
+    return new ethers.Contract(addressEntry.address, SurveyABI.abi, ethersReadonlyProvider);
   }, [chainId, ethersReadonlyProvider]);
 
   const contractForWrite = useMemo(() => {
     if (!chainId || !ethersSigner) return undefined;
-    const addressEntry = QuestionnaireAddresses[String(chainId) as keyof typeof QuestionnaireAddresses];
+    const addressEntry = SurveyAddresses[String(chainId) as keyof typeof SurveyAddresses];
     if (!addressEntry || addressEntry.address === ethers.ZeroAddress) return undefined;
-    return new ethers.Contract(addressEntry.address, QuestionnaireABI.abi, ethersSigner);
+    return new ethers.Contract(addressEntry.address, SurveyABI.abi, ethersSigner);
   }, [chainId, ethersSigner]);
 
   const address = useMemo<`0x${string}` | undefined>(() => {
     if (!chainId) return undefined;
-    const entry = QuestionnaireAddresses[String(chainId) as keyof typeof QuestionnaireAddresses];
+    const entry = SurveyAddresses[String(chainId) as keyof typeof SurveyAddresses];
     return entry?.address as `0x${string}` | undefined;
   }, [chainId]);
 
@@ -119,6 +176,10 @@ export function QuestionnaireUI() {
   const [respondentsByForm, setRespondentsByForm] = useState<Record<number, string[]>>({});
   const [decryptedCounts, setDecryptedCounts] = useState<Record<string, string>>({});
   const [decryptedTextCounts, setDecryptedTextCounts] = useState<Record<string, string>>({});
+
+  const displayForms = useMemo(() => {
+    return randomizeEnabled ? seededShuffle(forms, randomSeed, "forms") : forms;
+  }, [forms, randomizeEnabled, randomSeed]);
 
   // Answer state
   type AnswerPerQuestion = { selectedOptionIndexes: number[]; text: string };
@@ -198,7 +259,7 @@ export function QuestionnaireUI() {
     if (!questionsByForm[formId]) {
       if (!contract) { setMessage("Contract not found"); return; }
       try {
-        setMessage(`Loading questionnaire #${formId} questions...`);
+        setMessage(`Loading survey #${formId} questions...`);
         const qList: QuestionView[] = [];
         for (let qi = 0; qi < numQuestions; qi++) {
           const q = await contract.getQuestion(formId, qi);
@@ -323,7 +384,7 @@ export function QuestionnaireUI() {
       }
     }
 
-      setMessage("Submitting questionnaire...");
+      setMessage("Submitting survey...");
     const tx = await contractForWrite.submit(
         formId,
       optionIndexesPerQuestion,
@@ -401,11 +462,11 @@ export function QuestionnaireUI() {
       return;
     }
 
-    setMessage("Creating questionnaire...");
+    setMessage("Creating survey...");
     try {
       const tx = await contractForWrite.createForm(startTimeSec, endTimeSec, qtypes, prompts, optionsPerQuestion);
       await tx.wait();
-      setMessage("Questionnaire created successfully!");
+      setMessage("Survey created successfully!");
       setQuestions([]);
       setStartTimeInput("");
       setEndTimeInput("");
@@ -434,9 +495,9 @@ export function QuestionnaireUI() {
     return (
       <div className="grid" style={{ placeItems: "center", minHeight: "60vh" }}>
         <div className="card" style={{ textAlign: "center", maxWidth: "400px" }}>
-          <h2 className="subtitle" style={{ marginBottom: "1rem" }}>Welcome to FHEVM Questionnaire</h2>
+          <h2 className="subtitle" style={{ marginBottom: "1rem" }}>Welcome to FHEVM Survey</h2>
           <p className="text-sm" style={{ marginBottom: "2rem" }}>
-            A privacy-preserving questionnaire platform using Fully Homomorphic Encryption
+            A privacy-preserving survey platform using Fully Homomorphic Encryption
           </p>
           <button className="btn btn-success" onClick={connect}>
             Connect MetaMask Wallet
@@ -450,7 +511,7 @@ export function QuestionnaireUI() {
     <div className="grid" style={{ gap: "2rem" }}>
       {/* Header */}
       <div className="grid" style={{ gap: "1rem" }}>
-        <h1 className="title">🔐 FHEVM Questionnaire Platform</h1>
+        <h1 className="title">🔐 FHEVM Survey Platform</h1>
         <div className="row" style={{ justifyContent: "space-between", alignItems: "center" }}>
       <div className="row">
             <div className="status-indicator">
@@ -461,6 +522,19 @@ export function QuestionnaireUI() {
             <span className="mono">FHE: {instance ? "Ready" : fheStatus}</span>
           </div>
         </div>
+        <div className="row" style={{ justifyContent: "space-between", alignItems: "center" }}>
+          <label className="switch">
+            <input
+              type="checkbox"
+              checked={randomizeEnabled}
+              onChange={(e) => setRandomizeEnabled(e.target.checked)}
+            />
+            <span>Randomize layout</span>
+          </label>
+          <button className="btn btn-secondary" onClick={() => setRandomSeed((s) => s + 1)}>
+            🎲 Reshuffle
+          </button>
+        </div>
         {message && (
           <div className="card-secondary">
             <div className="text-sm">📢 {message}</div>
@@ -470,7 +544,7 @@ export function QuestionnaireUI() {
 
       {/* Form Builder */}
       <div className="form-section fade-in">
-        <h2 className="section-title">📝 Create New Questionnaire</h2>
+        <h2 className="section-title">📝 Create New Survey</h2>
         <div className="grid" style={{ gap: "1.5rem", marginTop: "1rem" }}>
           
           {/* Add Question Buttons */}
@@ -639,15 +713,15 @@ export function QuestionnaireUI() {
             disabled={!ethersSigner || questions.length === 0} 
             onClick={createForm}
           >
-            🚀 Create Questionnaire
+            🚀 Create Survey
           </button>
         </div>
       </div>
 
-      {/* Questionnaire List */}
+      {/* Survey List */}
       <div className="form-section fade-in">
         <div className="row" style={{ justifyContent: "space-between", alignItems: "center" }}>
-          <h2 className="section-title">📋 Available Questionnaires</h2>
+          <h2 className="section-title">📋 Available Surveys</h2>
           <button className="btn btn-secondary" disabled={!contract} onClick={loadForms}>
             🔄 Refresh
           </button>
@@ -656,30 +730,56 @@ export function QuestionnaireUI() {
         <div className="grid" style={{ marginTop: "1rem" }}>
           {forms.length === 0 ? (
             <div className="card-secondary" style={{ textAlign: "center", padding: "2rem" }}>
-              <div className="text-sm">No questionnaires found. Click "Refresh" to load from blockchain.</div>
+              <div className="text-sm">No surveys found. Click "Refresh" to load from blockchain.</div>
             </div>
           ) : (
-            forms.map((f) => (
-              <div key={f.formId} className="card slide-in">
+            displayForms.map((f) => (
+              <div
+                key={f.formId}
+                className={`card slide-in ${randomizeEnabled ? pickCardVariant(randomSeed, `form:${f.formId}`) : ""} ${randomizeEnabled ? pickTilt(randomSeed, `form:${f.formId}`) : ""}`}
+              >
                 <div className="grid" style={{ gap: "0.75rem" }}>
                   <div className="row" style={{ justifyContent: "space-between" }}>
                     <div className="badge badge-primary">ID: {f.formId}</div>
-                    {isCreator(f) && <div className="badge badge-success">Your Questionnaire</div>}
+                    {isCreator(f) && <div className="badge badge-success">Your Survey</div>}
                   </div>
                   
                   <div className="grid-2">
-                    <div className="text-sm">
-                      <strong>Creator:</strong> <span className="mono">{f.creator.slice(0, 8)}...{f.creator.slice(-6)}</span>
-                    </div>
-                    <div className="text-sm">
-                      <strong>Questions:</strong> {f.numQuestions}
-                    </div>
-                    <div className="text-sm">
-                      <strong>Start:</strong> {formatEpoch(f.startTime)}
-                    </div>
-                    <div className="text-sm">
-                      <strong>End:</strong> {formatEpoch(f.endTime)}
-                    </div>
+                    {(
+                      randomizeEnabled
+                        ? seededShuffle(
+                            [
+                              <div className="text-sm" key="creator">
+                                <strong>Creator:</strong> <span className="mono">{f.creator.slice(0, 8)}...{f.creator.slice(-6)}</span>
+                              </div>,
+                              <div className="text-sm" key="questions">
+                                <strong>Questions:</strong> {f.numQuestions}
+                              </div>,
+                              <div className="text-sm" key="start">
+                                <strong>Start:</strong> {formatEpoch(f.startTime)}
+                              </div>,
+                              <div className="text-sm" key="end">
+                                <strong>End:</strong> {formatEpoch(f.endTime)}
+                              </div>,
+                            ],
+                            randomSeed + f.formId,
+                            "meta"
+                          )
+                        : [
+                            <div className="text-sm" key="creator">
+                              <strong>Creator:</strong> <span className="mono">{f.creator.slice(0, 8)}...{f.creator.slice(-6)}</span>
+                            </div>,
+                            <div className="text-sm" key="questions">
+                              <strong>Questions:</strong> {f.numQuestions}
+                            </div>,
+                            <div className="text-sm" key="start">
+                              <strong>Start:</strong> {formatEpoch(f.startTime)}
+                            </div>,
+                            <div className="text-sm" key="end">
+                              <strong>End:</strong> {formatEpoch(f.endTime)}
+                            </div>,
+                          ]
+                    ).map((node) => node)}
                   </div>
 
                   <button
@@ -691,66 +791,78 @@ export function QuestionnaireUI() {
 
                   {expandedForms.includes(f.formId) && (
                     <div className="grid fade-in" style={{ gap: "1rem", marginTop: "1rem" }}>
-                      {(questionsByForm[f.formId] || []).map((q, qi) => (
-                        <div key={qi} className="question-item">
-                          <div className="row" style={{ marginBottom: "0.75rem" }}>
-                            <div className="badge badge-primary">Q{qi + 1}</div>
-                            <div className="badge badge-warning">{q.qtype}</div>
-                          </div>
-                          
-                          <div className="subtitle" style={{ marginBottom: "1rem" }}>{q.prompt}</div>
-
-                          {/* Answer Options */}
-                          {q.qtype === "Single" && (
-                            <div className="grid">
-                              {q.options.map((op, oi) => {
-                                const a = getAnswer(f.formId, qi);
-                                const checked = (a.selectedOptionIndexes || [])[0] === oi;
-                                return (
-                                  <label key={oi} className={`answer-option ${checked ? 'border-primary' : ''}`}>
-                                    <input
-                                      type="radio"
-                                      name={`single-${f.formId}-${qi}`}
-                                      checked={!!checked}
-                                      disabled={userSubmitted(f.formId)}
-                                      onChange={() => setSingleSelection(f.formId, qi, oi)}
-                                    />
-                                    <span>{op}</span>
-                                  </label>
-                                );
-                              })}
+                      {(() => {
+                        const pairs = (questionsByForm[f.formId] || []).map((q, idx) => ({ q, idx }));
+                        const display = randomizeEnabled ? seededShuffle(pairs, randomSeed + f.formId, "questions") : pairs;
+                        return display.map(({ q, idx: qiOriginal }, displayIdx) => (
+                          <div
+                            key={`${f.formId}-${qiOriginal}`}
+                            className={`question-item ${randomizeEnabled ? pickCardVariant(randomSeed + f.formId, `q:${f.formId}:${qiOriginal}`) : ""}`}
+                          >
+                            <div className="row" style={{ marginBottom: "0.75rem" }}>
+                              <div className="badge badge-primary">Q{displayIdx + 1}</div>
+                              <div className="badge badge-warning">{q.qtype}</div>
                             </div>
-                          )}
+                            
+                            <div className="subtitle" style={{ marginBottom: "1rem" }}>{q.prompt}</div>
 
-                          {q.qtype === "Multiple" && (
-                            <div className="grid">
-                              {q.options.map((op, oi) => {
-                                const a = getAnswer(f.formId, qi);
-                                const checked = (a.selectedOptionIndexes || []).includes(oi);
-                                return (
-                                  <label key={oi} className={`answer-option ${checked ? 'border-primary' : ''}`}>
-                                    <input
-                                      type="checkbox"
-                                      checked={!!checked}
-                                      disabled={userSubmitted(f.formId)}
-                                      onChange={() => toggleMultiSelection(f.formId, qi, oi)}
-                                    />
-                                    <span>{op}</span>
-                                  </label>
-                                );
-                              })}
-                            </div>
-                          )}
+                            {/* Answer Options */}
+                            {q.qtype === "Single" && (
+                              <div className={(randomizeEnabled && seededRandom(randomSeed + f.formId, `optgrid:${qiOriginal}`) > 0.5) ? "options-grid" : "grid"}>
+                                {(randomizeEnabled
+                                  ? seededShuffle(q.options.map((t, idx) => ({ t, idx })), randomSeed + f.formId * 1000 + qiOriginal, "opts")
+                                  : q.options.map((t, idx) => ({ t, idx }))
+                                ).map(({ t: op, idx: oi }) => {
+                                  const a = getAnswer(f.formId, qiOriginal);
+                                  const checked = (a.selectedOptionIndexes || [])[0] === oi;
+                                  return (
+                                    <label key={oi} className={`answer-option ${checked ? 'border-primary' : ''}`}>
+                                      <input
+                                        type="radio"
+                                        name={`single-${f.formId}-${qiOriginal}`}
+                                        checked={!!checked}
+                                        disabled={userSubmitted(f.formId)}
+                                        onChange={() => setSingleSelection(f.formId, qiOriginal, oi)}
+                                      />
+                                      <span>{op}</span>
+                                    </label>
+                                  );
+                                })}
+                              </div>
+                            )}
 
-                          {q.qtype === "Text" && (
-                            <input
-                              className="input"
-                              placeholder="Enter your text answer (will be hashed on-chain)"
-                              value={getAnswer(f.formId, qi).text}
-                              disabled={userSubmitted(f.formId)}
-                              onChange={(e) => setTextAnswer(f.formId, qi, e.target.value)}
-                            />
-                          )}
+                            {q.qtype === "Multiple" && (
+                              <div className={(randomizeEnabled && seededRandom(randomSeed + f.formId, `optgrid:${qiOriginal}`) > 0.5) ? "options-grid" : "grid"}>
+                                {(randomizeEnabled
+                                  ? seededShuffle(q.options.map((t, idx) => ({ t, idx })), randomSeed + f.formId * 1000 + qiOriginal, "opts")
+                                  : q.options.map((t, idx) => ({ t, idx }))
+                                ).map(({ t: op, idx: oi }) => {
+                                  const a = getAnswer(f.formId, qiOriginal);
+                                  const checked = (a.selectedOptionIndexes || []).includes(oi);
+                                  return (
+                                    <label key={oi} className={`answer-option ${checked ? 'border-primary' : ''}`}>
+                                      <input
+                                        type="checkbox"
+                                        checked={!!checked}
+                                        disabled={userSubmitted(f.formId)}
+                                        onChange={() => toggleMultiSelection(f.formId, qiOriginal, oi)}
+                                      />
+                                      <span>{op}</span>
+                                    </label>
+                                  );
+                                })}
+                              </div>
+                            )}
+
+                            {q.qtype === "Text" && (
+                              <input
+                                className="input"
+                                placeholder="Enter your text answer (will be hashed on-chain)"
+                                value={getAnswer(f.formId, qiOriginal).text}
+                                disabled={userSubmitted(f.formId)}
+                                onChange={(e) => setTextAnswer(f.formId, qiOriginal, e.target.value)}
+                              />
+                            )}
 
                           {/* Creator Tools */}
                           {isCreator(f) && (
@@ -759,16 +871,16 @@ export function QuestionnaireUI() {
                                 Creator Tools:
                               </div>
                               {q.qtype !== "Text" ? (
-        <div className="row">
+                                <div className="row">
                                   {q.options.map((_, oi) => {
-                                    const key = `${f.formId}-${qi}-${oi}`;
+                                    const key = `${f.formId}-${qiOriginal}-${oi}`;
                                     const count = decryptedCounts[key];
                                     return (
                                       <button 
                                         key={oi} 
                                         className="btn btn-sm btn-secondary" 
                                         disabled={!ethersSigner || !instance || !address} 
-                                        onClick={() => decryptOptionCountFor(f.formId, qi, oi)}
+                                        onClick={() => decryptOptionCountFor(f.formId, qiOriginal, oi)}
                                       >
                                         🔓 Option {oi + 1}{count ? `: ${count}` : ""}
                                       </button>
@@ -779,15 +891,16 @@ export function QuestionnaireUI() {
                                 <button 
                                   className="btn btn-sm btn-secondary" 
                                   disabled={!ethersSigner || !instance || !address} 
-                                  onClick={() => decryptTextCountFor(f.formId, qi)}
+                                  onClick={() => decryptTextCountFor(f.formId, qiOriginal)}
                                 >
-                                  🔓 Text Responses{decryptedTextCounts[`${f.formId}-${qi}`] ? `: ${decryptedTextCounts[`${f.formId}-${qi}`]}` : ""}
+                                  🔓 Text Responses{decryptedTextCounts[`${f.formId}-${qiOriginal}`] ? `: ${decryptedTextCounts[`${f.formId}-${qiOriginal}`]}` : ""}
                                 </button>
                               )}
                             </div>
                           )}
-                        </div>
-                      ))}
+                          </div>
+                        ));
+                      })()}
 
                       {/* Submit Button */}
                       {!userSubmitted(f.formId) ? (
@@ -800,7 +913,7 @@ export function QuestionnaireUI() {
                         </button>
                       ) : (
                         <div className="card-secondary" style={{ textAlign: "center" }}>
-                          <div className="text-sm">✅ You have already submitted this questionnaire</div>
+                          <div className="text-sm">✅ You have already submitted this survey</div>
                         </div>
                       )}
 

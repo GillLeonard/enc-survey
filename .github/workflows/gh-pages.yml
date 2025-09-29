@@ -1,0 +1,88 @@
+name: Deploy to GitHub Pages
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Use Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            frontend/package-lock.json
+
+      - name: Install dependencies (root)
+        run: |
+          if [ -f package.json ]; then npm ci; fi
+
+      - name: Install dependencies (frontend)
+        working-directory: frontend
+        run: |
+          npm ci
+
+      - name: Derive basePath
+        id: derive
+        shell: bash
+        run: |
+          REPO=${GITHUB_REPOSITORY#*/}
+          OWNER=${GITHUB_REPOSITORY%/*}
+          # If repo name equals <owner>.github.io, basePath should be empty
+          if [ "${REPO}" = "${OWNER}.github.io" ]; then
+            echo "NEXT_PUBLIC_BASE_PATH=" >> $GITHUB_ENV
+            echo "basepath=" >> $GITHUB_OUTPUT
+          else
+            echo "NEXT_PUBLIC_BASE_PATH=/${REPO}" >> $GITHUB_ENV
+            echo "basepath=/${REPO}" >> $GITHUB_OUTPUT
+          fi
+          echo "Resolved basePath: '${{ steps.derive.outputs.basepath }}'"
+
+      - name: Build static site
+        working-directory: frontend
+        env:
+          NEXT_PUBLIC_BASE_PATH: ${{ env.NEXT_PUBLIC_BASE_PATH }}
+        run: |
+          npm run build:static
+
+      - name: Prepare artifact
+        run: |
+          mkdir -p dist
+          cp -r frontend/out/* dist/
+          # Ensure GitHub Pages serves _next assets
+          touch dist/.nojekyll
+
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
+
+

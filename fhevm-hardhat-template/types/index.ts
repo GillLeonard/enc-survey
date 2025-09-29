@@ -22,5 +22,5 @@ export type { IFHEVMExecutor } from "./@fhevm/solidity/lib/Impl.sol/IFHEVMExecut
 export { IFHEVMExecutor__factory } from "./factories/@fhevm/solidity/lib/Impl.sol/IFHEVMExecutor__factory";
 export type { IInputVerifier } from "./@fhevm/solidity/lib/Impl.sol/IInputVerifier";
 export { IInputVerifier__factory } from "./factories/@fhevm/solidity/lib/Impl.sol/IInputVerifier__factory";
-export type { Questionnaire } from "./contracts/Questionnaire";
-export { Questionnaire__factory } from "./factories/contracts/Questionnaire__factory";
+export type { Survey } from "./contracts/Survey";
+export { Survey__factory } from "./factories/contracts/Survey__factory";

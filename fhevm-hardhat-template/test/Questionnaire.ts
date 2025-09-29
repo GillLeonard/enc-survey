@@ -3,13 +3,13 @@ import { ethers, fhevm } from "hardhat";
 import { expect } from "chai";
 import { FhevmType } from "@fhevm/hardhat-plugin";
 
-import { Questionnaire, Questionnaire__factory } from "../types";
+import { Survey, Survey__factory } from "../types";
 
-describe("Questionnaire", function () {
+describe("Survey", function () {
   let deployer: HardhatEthersSigner;
   let alice: HardhatEthersSigner;
   let bob: HardhatEthersSigner;
-  let contract: Questionnaire;
+  let contract: Survey;
   let address: string;
 
   beforeEach(async function () {
@@ -19,8 +19,8 @@ describe("Questionnaire", function () {
     }
 
     [deployer, alice, bob] = await ethers.getSigners();
-    const factory = (await ethers.getContractFactory("Questionnaire")) as Questionnaire__factory;
-    contract = (await factory.deploy()) as Questionnaire;
+    const factory = (await ethers.getContractFactory("Survey")) as Survey__factory;
+    contract = (await factory.deploy()) as Survey;
     address = await contract.getAddress();
   });
 
